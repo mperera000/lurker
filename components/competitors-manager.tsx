@@ -5,8 +5,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -17,6 +15,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { AccountSearch } from "@/components/watch-picker/account-search";
+import { IndustrySelect } from "@/components/watch-picker/industry-select";
+import { TopAccounts } from "@/components/watch-picker/top-accounts";
 import type { WatchRow } from "@/lib/watches";
 
 type CompetitorRow = WatchRow;
@@ -32,31 +33,19 @@ export function CompetitorsManager({
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
-  const [name, setName] = useState("");
-  const [xUsername, setXUsername] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [industry, setIndustry] = useState(industryName);
 
-  async function addCompetitor(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      const response = await fetch("/api/competitors", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, xUsername }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Create failed");
-      setItems((current) => [data.item as CompetitorRow, ...current]);
-      setName("");
-      setXUsername("");
-      toast.success(`Now watching @${data.item.xUsername}`);
-      router.refresh();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Create failed");
-    } finally {
-      setBusy(false);
-    }
+  const watched = new Set(items.map((item) => item.xUsername.toLowerCase()));
+  const slotsLeft = cap - items.length;
+
+  function added(rows: CompetitorRow[]) {
+    setItems((current) => [
+      ...rows.filter(
+        (row) => !current.some((item) => item.id === row.id),
+      ),
+      ...current,
+    ]);
+    router.refresh();
   }
 
   async function toggleActive(row: CompetitorRow, active: boolean) {
@@ -98,55 +87,53 @@ export function CompetitorsManager({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight">Competitors</h1>
-        <p className="text-xs text-muted-foreground">
-          Accounts you watch in {industryName}: {items.length} of {cap}. Only
-          your feed changes. Turn one off to pause its alerts.
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight">Competitors</h1>
+          <p className="text-xs text-muted-foreground">
+            Pick the X accounts to watch. Only your feed changes.
+          </p>
+        </div>
+        <p
+          className="rounded-md bg-secondary px-2.5 py-1 text-xs font-medium"
+          aria-live="polite"
+        >
+          {items.length} of {cap} picked
         </p>
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Watch an account</CardTitle>
+        <CardHeader className="space-y-2">
+          <CardTitle>Top accounts in {industry}</CardTitle>
+          <IndustrySelect industry={industry} onChange={setIndustry} />
         </CardHeader>
         <CardContent>
-          <form
-            onSubmit={addCompetitor}
-            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="ElevenLabs"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="username">X username</Label>
-              <Input
-                id="username"
-                value={xUsername}
-                onChange={(event) => setXUsername(event.target.value)}
-                placeholder="elevenlabsio"
-                required
-              />
-            </div>
-            <Button type="submit" disabled={busy || items.length >= cap}>
-              Watch
-            </Button>
-          </form>
+          <TopAccounts
+            key={industry}
+            industry={industry}
+            slotsLeft={slotsLeft}
+            watched={watched}
+            onAdded={added}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="pt-6">
+          <AccountSearch
+            industry={industry}
+            full={slotsLeft <= 0}
+            watched={watched}
+            onAdded={(row) => added([row])}
+          />
         </CardContent>
       </Card>
 
       {items.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            You do not watch any accounts yet. Add one above to start your
-            feed.
+            You do not watch any accounts yet. Tick the top accounts above, or
+            search for one.
           </CardContent>
         </Card>
       ) : (

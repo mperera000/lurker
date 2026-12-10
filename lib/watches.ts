@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import {
   canAddWatch,
   DEFAULT_THRESHOLD,
@@ -7,6 +7,8 @@ import {
 import { backfillAlertsForWatch } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { competitors, industries, userWatches } from "@/lib/db/schema";
+import { isValidHandle } from "@/lib/grok/verified-accounts";
+import { findOrCreateCompetitor } from "@/lib/picker/catalog";
 import { getAppSettings } from "@/lib/settings";
 
 export { WATCH_CAP };
@@ -23,6 +25,7 @@ export class WatchError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code: "cap" | "duplicate" | "invalid" | "setup" = "setup",
   ) {
     super(message);
   }
@@ -70,6 +73,7 @@ export async function addWatch(
     throw new WatchError(
       `You can watch up to ${WATCH_CAP} accounts. Remove one to add another.`,
       409,
+      "cap",
     );
   }
 
@@ -78,20 +82,14 @@ export async function addWatch(
     throw new WatchError("No industry is set up yet. Try again later.", 409);
   }
 
-  let competitor = await db.query.competitors.findFirst({
-    where: sql`lower(${competitors.xUsername}) = ${input.xUsername.toLowerCase()}`,
-  });
-  if (!competitor) {
-    [competitor] = await db
-      .insert(competitors)
-      .values({
-        industryId: settings.industryId,
-        name: input.name,
-        xUsername: input.xUsername,
-      })
-      .returning();
+  if (!isValidHandle(input.xUsername)) {
+    throw new WatchError(
+      "That is not an X username. Use letters, numbers, or _ (up to 15).",
+      400,
+      "invalid",
+    );
   }
-  if (!competitor) throw new WatchError("Could not add that account.", 500);
+  const competitor = await findOrCreateCompetitor(input, settings.industryId);
 
   const [watch] = await db
     .insert(userWatches)
@@ -99,7 +97,11 @@ export async function addWatch(
     .onConflictDoNothing()
     .returning();
   if (!watch) {
-    throw new WatchError(`You already watch @${competitor.xUsername}.`, 409);
+    throw new WatchError(
+      `You already watch @${competitor.xUsername}.`,
+      409,
+      "duplicate",
+    );
   }
 
   const backfilled = await backfillAlertsForWatch(
@@ -123,6 +125,26 @@ export async function addWatch(
     active: watch.active,
     industryName: industry?.name ?? "",
   };
+}
+
+/** Watch several accounts. Stops at the cap; skips ones already watched. */
+export async function addWatches(
+  userId: string,
+  accounts: Array<{ name: string; xUsername: string }>,
+): Promise<{ added: WatchRow[]; skipped: string[]; message: string | null }> {
+  const added: WatchRow[] = [];
+  const skipped: string[] = [];
+  let message: string | null = null;
+  for (const account of accounts) {
+    try {
+      added.push(await addWatch(userId, account));
+    } catch (error) {
+      if (!(error instanceof WatchError)) throw error;
+      skipped.push(account.xUsername);
+      if (error.code === "cap") message = error.message;
+    }
+  }
+  return { added, skipped, message };
 }
 
 export async function setWatchActive(

@@ -4,7 +4,11 @@ const MODEL = "grok-4-fast";
 type ResponsesPayload = {
   output?: Array<{
     type?: string;
-    content?: Array<{ type?: string; text?: string }>;
+    content?: Array<{
+      type?: string;
+      text?: string;
+      annotations?: Array<{ type?: string; url?: string }>;
+    }>;
     text?: string;
   }>;
   citations?: Array<{ url?: string }>;
@@ -25,10 +29,34 @@ export function extractGrokText(body: ResponsesPayload): string {
   return chunks.join("\n");
 }
 
+/** Every URL Grok cites as a source (posts and users it really fetched). */
+export function extractGrokCitations(body: ResponsesPayload): string[] {
+  const urls = new Set<string>();
+  for (const citation of body.citations ?? []) {
+    if (citation.url) urls.add(citation.url);
+  }
+  for (const item of body.output ?? []) {
+    for (const part of item.content ?? []) {
+      for (const note of part.annotations ?? []) {
+        if (note.url) urls.add(note.url);
+      }
+    }
+  }
+  return [...urls];
+}
+
 export async function grokXSearch(
   input: string,
   tool: Record<string, unknown> = { type: "x_search" },
 ): Promise<string> {
+  return (await grokXSearchWithSources(input, tool)).text;
+}
+
+/** Grok X Search, with the source URLs so callers can check claims. */
+export async function grokXSearchWithSources(
+  input: string,
+  tool: Record<string, unknown> = { type: "x_search" },
+): Promise<{ text: string; citations: string[] }> {
   const key = process.env.XAI_API_KEY;
   if (!key) {
     throw new Error("missing_xai_key");
@@ -55,5 +83,6 @@ export async function grokXSearch(
     throw new Error("grok_failed");
   }
 
-  return extractGrokText(JSON.parse(raw) as ResponsesPayload);
+  const body = JSON.parse(raw) as ResponsesPayload;
+  return { text: extractGrokText(body), citations: extractGrokCitations(body) };
 }

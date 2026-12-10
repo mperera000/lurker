@@ -6,6 +6,7 @@ import { classifyPost } from "../lib/classifyPost";
 import { qualifiesForAlert } from "../lib/alert-rule";
 import {
   competitors,
+  industryTopAccounts,
   industries,
   rawPosts,
   signals,
@@ -172,6 +173,14 @@ async function main() {
       })
       .returning();
     if (saved) competitorRows.push(saved);
+  }
+
+  // Voice AI's saved top 5 (the first five in the list), so its picker is free.
+  for (const [index, competitor] of competitorRows.slice(0, 5).entries()) {
+    await db
+      .insert(industryTopAccounts)
+      .values({ industryId: industry.id, competitorId: competitor.id, rank: index + 1 })
+      .onConflictDoNothing();
   }
 
   await db.delete(watchKeywords).where(eq(watchKeywords.industryId, industry.id));

@@ -3,6 +3,7 @@ import {
   boolean,
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -201,6 +202,49 @@ export const userWatches = pgTable(
     uniqueIndex("user_watches_user_id_competitor_id_idx").on(
       table.userId,
       table.competitorId,
+    ),
+  ],
+);
+
+export const industryTopAccounts = pgTable(
+  "industry_top_accounts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    industryId: uuid("industry_id")
+      .notNull()
+      .references(() => industries.id, { onDelete: "cascade" }),
+    competitorId: uuid("competitor_id")
+      .notNull()
+      .references(() => competitors.id, { onDelete: "cascade" }),
+    rank: integer("rank").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("industry_top_accounts_industry_id_competitor_id_idx").on(
+      table.industryId,
+      table.competitorId,
+    ),
+  ],
+);
+
+export const paidLookups = pgTable(
+  "paid_lookups",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("paid_lookups_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
     ),
   ],
 );

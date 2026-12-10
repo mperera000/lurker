@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { jsonError, requireUser } from "@/lib/api";
-import { getAppSettings, updateAppSettings } from "@/lib/settings";
+import { findOrCreateIndustry, PickerError } from "@/lib/picker/industries";
+import {
+  getAppSettings,
+  setUserIndustry,
+  updateAppSettings,
+} from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +27,7 @@ export async function PATCH(request: Request) {
   if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as {
+    industry?: string;
     scoreThreshold?: number;
     cronNotes?: string;
     quietHoursStart?: string | null;
@@ -32,6 +38,18 @@ export async function PATCH(request: Request) {
     const value = Number(body.scoreThreshold);
     if (!Number.isFinite(value) || value < 0 || value > 1) {
       return jsonError("scoreThreshold must be between 0 and 1");
+    }
+  }
+
+  if (typeof body?.industry === "string") {
+    try {
+      const industry = await findOrCreateIndustry(body.industry);
+      const settings = await setUserIndustry(userId, industry.id);
+      return NextResponse.json({ item: serialize(settings) });
+    } catch (error) {
+      if (error instanceof PickerError) return jsonError(error.message, error.status);
+      console.error("[settings] industry change failed", { userId, error });
+      return jsonError("Could not change the industry. Try again.", 500);
     }
   }
 

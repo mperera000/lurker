@@ -35,6 +35,18 @@ export async function getAppSettings(userId: string) {
   });
 }
 
+/** Switch the user's industry. Their watches stay. */
+export async function setUserIndustry(userId: string, industryId: string) {
+  const current = await getAppSettings(userId);
+  if (!current) throw new Error("Settings are not ready yet. Try again in a minute.");
+  await db
+    .update(appSettings)
+    .set({ industryId, updatedAt: new Date() })
+    .where(eq(appSettings.id, current.id));
+  console.info("[settings] industry changed", { userId, industryId });
+  return getAppSettings(userId);
+}
+
 export async function updateAppSettings(
   userId: string,
   input: {

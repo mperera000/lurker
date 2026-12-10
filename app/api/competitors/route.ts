@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { jsonError, requireUser } from "@/lib/api";
+import { cleanHandleInput } from "@/lib/picker/policy";
 import { addWatch, listWatches, WatchError } from "@/lib/watches";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +22,10 @@ export async function POST(request: Request) {
     xUsername?: string;
   } | null;
 
-  const name = body?.name?.trim();
-  const xUsername = body?.xUsername?.replace(/^@/, "").trim();
-  if (!name || !xUsername) {
-    return jsonError("name and xUsername are required");
+  const xUsername = cleanHandleInput(body?.xUsername ?? "");
+  const name = body?.name?.trim() || xUsername;
+  if (!xUsername) {
+    return jsonError("Type an X username.");
   }
 
   try {
