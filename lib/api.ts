@@ -1,12 +1,24 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 
-export async function requireSession() {
+/** The signed-in user's id, or null when nobody is signed in. */
+export async function currentUserId(): Promise<string | null> {
   const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const id = session?.user?.id;
+  return typeof id === "string" && id ? id : null;
+}
+
+/** For API routes: the user's id, or a 401 response to return. */
+export async function requireUser(): Promise<
+  { userId: string; denied?: never } | { userId?: never; denied: NextResponse }
+> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return {
+      denied: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    };
   }
-  return null;
+  return { userId };
 }
 
 export function jsonError(message: string, status = 400) {

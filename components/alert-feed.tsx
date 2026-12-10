@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,9 +21,11 @@ const FILTERS: { id: AlertStatus | "all"; label: string }[] = [
 export function AlertFeed({
   initialItems,
   initialStatus,
+  hasWatches,
 }: {
   initialItems: AlertCard[];
   initialStatus: AlertStatus | "all";
+  hasWatches: boolean;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
@@ -95,7 +98,7 @@ export function AlertFeed({
       </div>
 
       {items.length === 0 ? (
-        <EmptyAlerts status={status} />
+        <EmptyAlerts status={status} hasWatches={hasWatches} />
       ) : (
         <div className="grid gap-3">
           {items.map((item) => (
@@ -175,17 +178,41 @@ export function AlertFeed({
   );
 }
 
-function EmptyAlerts({ status }: { status: AlertStatus | "all" }) {
+function EmptyAlerts({
+  status,
+  hasWatches,
+}: {
+  status: AlertStatus | "all";
+  hasWatches: boolean;
+}) {
+  if (!hasWatches) {
+    return (
+      <Card>
+        <CardContent className="space-y-3 p-8 text-center">
+          <p className="text-sm font-medium">Your feed is empty</p>
+          <p className="mx-auto max-w-lg text-xs leading-relaxed text-muted-foreground">
+            Pick the X accounts you want to watch. Launches from them show up
+            here.
+          </p>
+          <Button size="sm" asChild>
+            <Link href="/competitors">Pick accounts</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardContent className="space-y-2 p-8 text-center">
-        <p className="text-sm font-medium">No {status === "all" ? "" : `${status} `}alerts</p>
-        <p className="mx-auto max-w-lg text-xs leading-relaxed text-muted-foreground">
-          Seed Voice AI mock data so the feed works before X credentials exist:
+        <p className="text-sm font-medium">
+          No {status === "all" ? "" : `${status} `}alerts yet
         </p>
-        <pre className="mx-auto inline-block rounded-md bg-muted px-3 py-2 text-left text-[11px]">
-          pnpm db:migrate && pnpm db:seed
-        </pre>
+        <p className="mx-auto max-w-lg text-xs leading-relaxed text-muted-foreground">
+          {status === "new" || status === "all"
+            ? "Nothing from your accounts has scored as a launch or feature yet. New posts show up here after the next check."
+            : "Try the New or All tab."}
+        </p>
       </CardContent>
     </Card>
   );

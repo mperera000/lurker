@@ -1,34 +1,23 @@
-import { desc, eq } from "drizzle-orm";
 import { CompetitorsManager } from "@/components/competitors-manager";
 import { Card, CardContent } from "@/components/ui/card";
-import { db } from "@/lib/db";
-import { competitors, industries } from "@/lib/db/schema";
+import { currentUserId } from "@/lib/api";
 import { getAppSettings } from "@/lib/settings";
+import { listWatches, WATCH_CAP } from "@/lib/watches";
 
 export const dynamic = "force-dynamic";
 
 export default async function CompetitorsPage() {
-  try {
-    const settings = await getAppSettings();
-    const items = await db
-      .select({
-        id: competitors.id,
-        name: competitors.name,
-        xUsername: competitors.xUsername,
-        active: competitors.active,
-        industryName: industries.name,
-      })
-      .from(competitors)
-      .innerJoin(industries, eq(competitors.industryId, industries.id))
-      .orderBy(desc(competitors.createdAt));
+  const userId = await currentUserId();
+  if (!userId) return null;
 
-    return (
-      <CompetitorsManager
-        initialItems={items}
-        industryName={settings?.industry?.name ?? "Unseeded industry"}
-      />
-    );
+  let data;
+  try {
+    data = await Promise.all([getAppSettings(userId), listWatches(userId)]);
   } catch {
+    data = null;
+  }
+
+  if (!data) {
     return (
       <Card>
         <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -37,4 +26,13 @@ export default async function CompetitorsPage() {
       </Card>
     );
   }
+
+  const [settings, items] = data;
+  return (
+    <CompetitorsManager
+      initialItems={items}
+      industryName={settings?.industry?.name ?? "Unseeded industry"}
+      cap={WATCH_CAP}
+    />
+  );
 }

@@ -23,6 +23,7 @@ export function AppNav() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const email = session?.user?.email;
+  const isGuest = session?.user?.isGuest === true;
 
   return (
     <aside className="flex shrink-0 flex-col border-b border-border bg-sidebar md:h-svh md:w-56 md:border-b-0 md:border-r">
@@ -64,7 +65,12 @@ export function AppNav() {
         })}
       </nav>
       <div className="mt-auto space-y-1 border-t border-border px-2 py-2">
-        {email ? (
+        {isGuest ? (
+          <div className="px-2.5 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Guest mode</p>
+            <p>Your setup is deleted after 7 days.</p>
+          </div>
+        ) : email ? (
           <p className="truncate px-2.5 text-xs text-muted-foreground">
             {email}
           </p>

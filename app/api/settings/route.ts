@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireSession } from "@/lib/api";
+import { jsonError, requireUser } from "@/lib/api";
 import { getAppSettings, updateAppSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const denied = await requireSession();
+  const { userId, denied } = await requireUser();
   if (denied) return denied;
 
-  const settings = await getAppSettings();
+  const settings = await getAppSettings(userId);
   if (!settings) {
-    return jsonError("No settings yet. Run pnpm db:seed.", 404);
+    return jsonError("Settings are not ready yet. Try again in a minute.", 404);
   }
   return NextResponse.json({
     item: serialize(settings),
@@ -18,11 +18,10 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const denied = await requireSession();
+  const { userId, denied } = await requireUser();
   if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as {
-    industryName?: string;
     scoreThreshold?: number;
     cronNotes?: string;
     quietHoursStart?: string | null;
@@ -37,8 +36,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const settings = await updateAppSettings({
-      industryName: body?.industryName,
+    const settings = await updateAppSettings(userId, {
       scoreThreshold: body?.scoreThreshold,
       cronNotes: body?.cronNotes,
       quietHoursStart: body?.quietHoursStart,

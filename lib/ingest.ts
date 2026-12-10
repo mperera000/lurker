@@ -1,15 +1,16 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { DEFAULT_THRESHOLD } from "@/lib/alert-rule";
+import { createAlertsForSignal } from "@/lib/alerts";
 import { classifyPost } from "@/lib/classifyPost";
 import { db } from "@/lib/db";
 import {
-  alerts,
   competitors,
   rawPosts,
   signals,
+  userWatches,
   watchKeywords,
   type Competitor,
 } from "@/lib/db/schema";
-import { getAppSettings } from "@/lib/settings";
 import { XClient } from "@/lib/x/client";
 import {
   buildKeywordSearchQuery,
@@ -39,16 +40,30 @@ export async function runIngest(): Promise<IngestResult> {
     };
   }
 
-  const settings = await getAppSettings();
-  const activeCompetitors = await db.query.competitors.findMany({
-    where: eq(competitors.active, true),
-  });
-  const keywords = settings
-    ? await db.query.watchKeywords.findMany({
-        where: eq(watchKeywords.industryId, settings.industryId),
-      })
-    : [];
-  const threshold = settings?.scoreThreshold ?? 0.65;
+  // Only accounts that at least one user watches now.
+  const activeCompetitors = await db
+    .selectDistinct({ competitor: competitors })
+    .from(competitors)
+    .innerJoin(
+      userWatches,
+      and(
+        eq(userWatches.competitorId, competitors.id),
+        eq(userWatches.active, true),
+      ),
+    )
+    .where(eq(competitors.active, true))
+    .then((rows) => rows.map((row) => row.competitor));
+  const industryIds = [
+    ...new Set(activeCompetitors.map((row) => row.industryId)),
+  ];
+  const keywords =
+    industryIds.length > 0
+      ? await db.query.watchKeywords.findMany({
+          where: inArray(watchKeywords.industryId, industryIds),
+        })
+      : [];
+  // Each user's own threshold decides their alerts (createAlertsForSignal).
+  const threshold = DEFAULT_THRESHOLD;
 
   const seen = new Map<string, XTweet>();
   const tweetCompetitor = new Map<string, Competitor | null>();
@@ -169,19 +184,8 @@ export async function runIngest(): Promise<IngestResult> {
     if (signal && !existingSignal) newSignals += 1;
     if (!signal) continue;
 
-    const shouldAlert =
-      classification.score >= threshold &&
-      (classification.label === "launch" || classification.label === "feature");
-
-    if (shouldAlert) {
-      const existingAlert = await db.query.alerts.findFirst({
-        where: eq(alerts.signalId, signal.id),
-      });
-      await db
-        .insert(alerts)
-        .values({ signalId: signal.id, status: "new" })
-        .onConflictDoNothing();
-      if (!existingAlert) newAlerts += 1;
+    if (competitor) {
+      newAlerts += await createAlertsForSignal(signal, competitor.id);
     }
   }
 

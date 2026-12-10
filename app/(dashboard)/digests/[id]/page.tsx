@@ -1,11 +1,10 @@
-import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MarkdownBody } from "@/components/markdown-body";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { db } from "@/lib/db";
-import { digests } from "@/lib/db/schema";
+import { currentUserId } from "@/lib/api";
+import { getDigest } from "@/lib/digest";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +14,9 @@ export default async function DigestDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const digest = await db.query.digests.findFirst({
-    where: eq(digests.id, id),
-  });
+  const userId = await currentUserId();
+  if (!userId) notFound();
+  const digest = await getDigest(userId, id);
   if (!digest) notFound();
 
   return (

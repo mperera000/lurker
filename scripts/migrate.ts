@@ -45,12 +45,15 @@ async function main() {
       .map((part) => part.trim())
       .filter(Boolean);
 
-    for (const statement of statements) {
-      await sql.unsafe(statement);
-    }
-    await sql.unsafe(
-      `INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES ('${hash}', ${Date.now()})`,
-    );
+    // One transaction per file: a failed file leaves the database unchanged.
+    await sql.begin(async (tx) => {
+      for (const statement of statements) {
+        await tx.unsafe(statement);
+      }
+      await tx.unsafe(
+        `INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES ('${hash}', ${Date.now()})`,
+      );
+    });
     console.log(`Applied ${hash}`);
   }
 

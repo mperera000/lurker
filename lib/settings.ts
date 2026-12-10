@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appSettings, industries } from "@/lib/db/schema";
+import { appSettings } from "@/lib/db/schema";
 
 const DEFAULT_CRON_NOTES = `Ingest runs every 30 minutes via Vercel Cron → POST /api/cron/ingest.
 Quiet hours are stored but not enforced in v1.`;
 
-export async function getAppSettings() {
+/** The user's settings. Made on first use with the first industry. */
+export async function getAppSettings(userId: string) {
   const existing = await db.query.appSettings.findFirst({
+    where: eq(appSettings.userId, userId),
     with: { industry: true },
   });
   if (existing) return existing;
@@ -16,43 +18,38 @@ export async function getAppSettings() {
   });
   if (!industry) return null;
 
-  const [created] = await db
+  await db
     .insert(appSettings)
     .values({
+      userId,
       industryId: industry.id,
       scoreThreshold: 0.65,
       cronNotes: DEFAULT_CRON_NOTES,
     })
-    .returning();
+    .onConflictDoNothing({ target: appSettings.userId });
+  console.info("[settings] created", { userId, industryId: industry.id });
 
-  return created
-    ? {
-        ...created,
-        industry,
-      }
-    : null;
+  return db.query.appSettings.findFirst({
+    where: eq(appSettings.userId, userId),
+    with: { industry: true },
+  });
 }
 
-export async function updateAppSettings(input: {
-  industryName?: string;
-  scoreThreshold?: number;
-  cronNotes?: string;
-  quietHoursStart?: string | null;
-  quietHoursEnd?: string | null;
-}) {
-  const current = await getAppSettings();
+export async function updateAppSettings(
+  userId: string,
+  input: {
+    scoreThreshold?: number;
+    cronNotes?: string;
+    quietHoursStart?: string | null;
+    quietHoursEnd?: string | null;
+  },
+) {
+  const current = await getAppSettings(userId);
   if (!current) {
-    throw new Error("No settings row. Run pnpm db:seed first.");
+    throw new Error("Settings are not ready yet. Try again in a minute.");
   }
 
-  if (input.industryName && input.industryName.trim()) {
-    await db
-      .update(industries)
-      .set({ name: input.industryName.trim() })
-      .where(eq(industries.id, current.industryId));
-  }
-
-  const [updated] = await db
+  await db
     .update(appSettings)
     .set({
       scoreThreshold:
@@ -71,8 +68,8 @@ export async function updateAppSettings(input: {
           : current.quietHoursEnd,
       updatedAt: new Date(),
     })
-    .where(eq(appSettings.id, current.id))
-    .returning();
+    .where(eq(appSettings.id, current.id));
+  console.info("[settings] updated", { userId });
 
-  return getAppSettings() ?? updated;
+  return getAppSettings(userId);
 }

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireSession } from "@/lib/api";
+import { jsonError, requireUser } from "@/lib/api";
 import { generateDigest } from "@/lib/digest";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const denied = await requireSession();
+  const { userId, denied } = await requireUser();
   if (denied) return denied;
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   };
 
   try {
-    const digest = await generateDigest({ hours: body.hours ?? 24 });
+    const digest = await generateDigest(userId, { hours: body.hours ?? 24 });
     return NextResponse.json({ item: digest }, { status: 201 });
   } catch (error) {
     return jsonError(

@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "@/auth.config";
 import { isValidEmail, normalizeEmail } from "@/lib/auth/email";
 import { isAuthConfigured } from "@/lib/auth-ready";
+import { createGuestUser } from "@/lib/guests";
 import { verifyUser } from "@/lib/users";
 
 export { isAuthConfigured };
@@ -26,7 +27,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               id: user.id,
               email: user.email,
               name: user.displayName,
+              isGuest: false,
             };
+          },
+        }),
+        // "Try it": one click, no email or password.
+        Credentials({
+          id: "guest",
+          name: "Guest",
+          credentials: {},
+          authorize: async () => {
+            try {
+              const guest = await createGuestUser();
+              return {
+                id: guest.id,
+                email: guest.email,
+                name: guest.displayName,
+                isGuest: true,
+              };
+            } catch (error) {
+              console.error("[guests] sign-in failed", error);
+              return null;
+            }
           },
         }),
       ]
@@ -38,6 +60,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.userId = user.id;
         token.email = user.email;
         token.name = user.name;
+        token.isGuest = user.isGuest === true;
       }
       return token;
     },
@@ -47,6 +70,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.user.id = userId;
       session.user.email = email;
       if (typeof token.name === "string") session.user.name = token.name;
+      session.user.isGuest = token.isGuest === true;
       return session;
     },
   },

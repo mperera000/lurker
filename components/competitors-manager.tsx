@@ -17,20 +17,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export type CompetitorRow = {
-  id: string;
-  name: string;
-  xUsername: string;
-  active: boolean;
-  industryName: string;
-};
+import type { WatchRow } from "@/lib/watches";
+
+type CompetitorRow = WatchRow;
 
 export function CompetitorsManager({
   initialItems,
   industryName,
+  cap,
 }: {
   initialItems: CompetitorRow[];
   industryName: string;
+  cap: number;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
@@ -49,19 +47,10 @@ export function CompetitorsManager({
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Create failed");
-      setItems((current) => [
-        {
-          id: data.item.id,
-          name: data.item.name,
-          xUsername: data.item.xUsername,
-          active: data.item.active,
-          industryName,
-        },
-        ...current,
-      ]);
+      setItems((current) => [data.item as CompetitorRow, ...current]);
       setName("");
       setXUsername("");
-      toast.success("Competitor added");
+      toast.success(`Now watching @${data.item.xUsername}`);
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Create failed");
@@ -98,9 +87,9 @@ export function CompetitorsManager({
       const response = await fetch(`/api/competitors/${row.id}`, {
         method: "DELETE",
       });
-      if (!response.ok) throw new Error("Could not delete competitor");
+      if (!response.ok) throw new Error("Could not stop the watch");
       setItems((current) => current.filter((item) => item.id !== row.id));
-      toast.success("Removed");
+      toast.success(`Stopped watching @${row.xUsername}`);
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Delete failed");
@@ -112,13 +101,14 @@ export function CompetitorsManager({
       <div>
         <h1 className="text-lg font-semibold tracking-tight">Competitors</h1>
         <p className="text-xs text-muted-foreground">
-          Roster for {industryName}. Toggle active to include in ingest.
+          Accounts you watch in {industryName}: {items.length} of {cap}. Only
+          your feed changes. Turn one off to pause its alerts.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Add competitor</CardTitle>
+          <CardTitle>Watch an account</CardTitle>
         </CardHeader>
         <CardContent>
           <form
@@ -145,8 +135,8 @@ export function CompetitorsManager({
                 required
               />
             </div>
-            <Button type="submit" disabled={busy}>
-              Add
+            <Button type="submit" disabled={busy || items.length >= cap}>
+              Watch
             </Button>
           </form>
         </CardContent>
@@ -155,7 +145,8 @@ export function CompetitorsManager({
       {items.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            No competitors yet. Run <code>pnpm db:seed</code> or add one above.
+            You do not watch any accounts yet. Add one above to start your
+            feed.
           </CardContent>
         </Card>
       ) : (
@@ -190,7 +181,7 @@ export function CompetitorsManager({
                       variant="ghost"
                       onClick={() => remove(row)}
                     >
-                      Delete
+                      Remove
                     </Button>
                   </TableCell>
                 </TableRow>

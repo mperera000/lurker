@@ -2,6 +2,7 @@ import { AlertFeed } from "@/components/alert-feed";
 import { LandingPage } from "@/components/be-nosy/landing-page";
 import { listAlerts, type AlertStatus } from "@/lib/alerts";
 import { auth } from "@/lib/auth";
+import { hasActiveWatch } from "@/lib/watches";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ export default async function AlertsPage({
   searchParams: Promise<{ status?: string }>;
 }) {
   const session = await auth();
-  if (!session?.user) {
+  const userId = session?.user?.id;
+  if (!userId) {
     return <LandingPage />;
   }
 
@@ -22,10 +24,17 @@ export default async function AlertsPage({
     ["new", "seen", "dismissed", "all"].includes(raw) ? raw : "new"
   ) as AlertStatus | "all";
 
+  let data: [Awaited<ReturnType<typeof listAlerts>>, boolean] | null;
   try {
-    const items = await listAlerts(status);
-    return <AlertFeed initialItems={items} initialStatus={status} />;
+    data = await Promise.all([
+      listAlerts(userId, status),
+      hasActiveWatch(userId),
+    ]);
   } catch {
+    data = null;
+  }
+
+  if (!data) {
     return (
       <Card>
         <CardContent className="space-y-2 p-8 text-center">
@@ -40,4 +49,13 @@ export default async function AlertsPage({
       </Card>
     );
   }
+
+  const [items, watching] = data;
+  return (
+    <AlertFeed
+      initialItems={items}
+      initialStatus={status}
+      hasWatches={watching}
+    />
+  );
 }

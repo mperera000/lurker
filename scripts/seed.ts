@@ -3,9 +3,8 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { classifyPost } from "../lib/classifyPost";
+import { qualifiesForAlert } from "../lib/alert-rule";
 import {
-  alerts,
-  appSettings,
   competitors,
   industries,
   rawPosts,
@@ -23,12 +22,6 @@ function requireDatabaseUrl(): string {
   }
   return url;
 }
-
-const DEFAULT_CRON_NOTES = `Ingest runs every 30 minutes via Vercel Cron → POST /api/cron/ingest.
-Local test:
-curl -X POST http://localhost:3000/api/cron/ingest \\
-  -H "Authorization: Bearer $CRON_SECRET"
-Without X_BEARER_TOKEN the route returns { mode: "mock", ingested: 0 }.`;
 
 const COMPETITORS = [
   { name: "ElevenLabs", xUsername: "elevenlabsio" },
@@ -163,17 +156,6 @@ async function main() {
 
   if (!industry) throw new Error("Failed to upsert industry");
 
-  await db
-    .insert(appSettings)
-    .values({
-      industryId: industry.id,
-      scoreThreshold: 0.65,
-      cronNotes: DEFAULT_CRON_NOTES,
-      quietHoursStart: "22:00",
-      quietHoursEnd: "07:00",
-    })
-    .onConflictDoNothing({ target: appSettings.industryId });
-
   const competitorRows = [];
   for (const row of COMPETITORS) {
     const [saved] = await db
@@ -206,7 +188,7 @@ async function main() {
   );
   const threshold = 0.65;
 
-  let alertCount = 0;
+  let alertReadyCount = 0;
   for (const mock of MOCK_POSTS) {
     const competitor = byUsername.get(mock.username.toLowerCase()) ?? null;
     const postedAt = new Date(Date.now() - mock.hoursAgo * 3600_000);
@@ -264,22 +246,15 @@ async function main() {
       })
       .returning();
 
-    if (
-      signal &&
-      classification.score >= threshold &&
-      (classification.label === "launch" || classification.label === "feature")
-    ) {
-      await db
-        .insert(alerts)
-        .values({ signalId: signal.id, status: "new" })
-        .onConflictDoNothing();
-      alertCount += 1;
+    // Alerts belong to users. A user gets these when they watch the account.
+    if (signal && qualifiesForAlert(signal, threshold)) {
+      alertReadyCount += 1;
     }
   }
 
   await client.end();
   console.log(
-    `Seed complete: ${competitorRows.length} competitors, ${KEYWORDS.length} keywords, ${MOCK_POSTS.length} posts, ${alertCount} launch/feature alerts.`,
+    `Seed complete: ${competitorRows.length} competitors, ${KEYWORDS.length} keywords, ${MOCK_POSTS.length} posts, ${alertReadyCount} launch/feature signals. Watch an account to see its alerts.`,
   );
 }
 

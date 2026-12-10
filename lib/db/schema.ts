@@ -110,9 +110,11 @@ export const alerts = pgTable(
   "alerts",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     signalId: uuid("signal_id")
       .notNull()
-      .unique()
       .references(() => signals.id, { onDelete: "cascade" }),
     status: alertStatusEnum("status").default("new").notNull(),
     notifiedAt: timestamp("notified_at", { withTimezone: true }),
@@ -121,12 +123,16 @@ export const alerts = pgTable(
       .notNull(),
   },
   (table) => [
-    index("alerts_status_created_at_idx").on(table.status, table.createdAt),
+    uniqueIndex("alerts_user_id_signal_id_idx").on(table.userId, table.signalId),
+    index("alerts_user_id_status_idx").on(table.userId, table.status),
   ],
 );
 
 export const digests = pgTable("digests", {
   id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   industryId: uuid("industry_id")
     .notNull()
     .references(() => industries.id, { onDelete: "cascade" }),
@@ -142,6 +148,9 @@ export const appSettings = pgTable(
   "app_settings",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     industryId: uuid("industry_id")
       .notNull()
       .references(() => industries.id, { onDelete: "cascade" }),
@@ -153,27 +162,53 @@ export const appSettings = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [uniqueIndex("app_settings_industry_id_idx").on(table.industryId)],
+  (table) => [uniqueIndex("app_settings_user_id_idx").on(table.userId)],
 );
 
-export const users = pgTable("users", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  displayName: text("display_name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    displayName: text("display_name").notNull(),
+    isGuest: boolean("is_guest").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("users_is_guest_created_at_idx").on(table.isGuest, table.createdAt),
+  ],
+);
 
-export const industriesRelations = relations(industries, ({ many, one }) => ({
+export const userWatches = pgTable(
+  "user_watches",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    competitorId: uuid("competitor_id")
+      .notNull()
+      .references(() => competitors.id, { onDelete: "cascade" }),
+    active: boolean("active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("user_watches_user_id_competitor_id_idx").on(
+      table.userId,
+      table.competitorId,
+    ),
+  ],
+);
+
+export const industriesRelations = relations(industries, ({ many }) => ({
   competitors: many(competitors),
   keywords: many(watchKeywords),
   digests: many(digests),
-  settings: one(appSettings, {
-    fields: [industries.id],
-    references: [appSettings.industryId],
-  }),
 }));
 
 export const competitorsRelations = relations(competitors, ({ one, many }) => ({
@@ -243,3 +278,4 @@ export type Signal = typeof signals.$inferSelect;
 export type Alert = typeof alerts.$inferSelect;
 export type Digest = typeof digests.$inferSelect;
 export type AppSettings = typeof appSettings.$inferSelect;
+export type UserWatch = typeof userWatches.$inferSelect;

@@ -29,7 +29,6 @@ export function SettingsForm({ initial }: { initial: SettingsPayload }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          industryName: form.industryName,
           scoreThreshold: Number(form.scoreThreshold),
           cronNotes: form.cronNotes,
           quietHoursStart: form.quietHoursStart || null,
@@ -69,17 +68,8 @@ export function SettingsForm({ initial }: { initial: SettingsPayload }) {
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="industry">Industry name</Label>
-            <Input
-              id="industry"
-              value={form.industryName ?? ""}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  industryName: event.target.value,
-                }))
-              }
-            />
+            <Label htmlFor="industry">Industry</Label>
+            <Input id="industry" value={form.industryName ?? ""} readOnly />
             {form.industrySlug ? (
               <p className="text-[11px] text-muted-foreground">
                 Slug: {form.industrySlug}

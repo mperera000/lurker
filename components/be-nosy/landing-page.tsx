@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { pillClassName } from "@/components/be-nosy/pill-button";
+import { TryItButton } from "@/components/be-nosy/try-it-button";
 
 export function LandingPage() {
   return (
     <div className="flex h-svh flex-col overflow-hidden bg-white text-black">
-      <header className="flex shrink-0 justify-end gap-5 px-6 pt-8 sm:px-16">
-        <Link href="/login" className={pillClassName}>
-          Log In
+      <header className="flex shrink-0 items-start justify-end gap-6 px-6 pt-8 sm:px-16">
+        <Link
+          href="/login"
+          className="flex h-[59px] items-center font-be-mono text-xl tracking-[-0.06em] underline-offset-4 hover:underline"
+        >
+          Log in
         </Link>
-        <Link href="/login?mode=signup" className={pillClassName}>
-          Sign Up
-        </Link>
+        <TryItButton />
       </header>
       <main className="flex min-h-0 flex-1 flex-col items-center px-6 pt-16 text-center sm:pt-20">
         <h1 className="relative z-10 shrink-0 font-be-display text-[clamp(5.5rem,14vw,11rem)] leading-none tracking-[-0.02em]">

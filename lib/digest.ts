@@ -1,31 +1,28 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { competitors, digests, industries, rawPosts, signals } from "@/lib/db/schema";
+import {
+  alerts,
+  competitors,
+  digests,
+  rawPosts,
+  signals,
+  userWatches,
+} from "@/lib/db/schema";
+import { getAppSettings } from "@/lib/settings";
 
-export async function generateDigest(options?: {
-  hours?: number;
-  industrySlug?: string;
-}) {
+/** A digest of one user's alerts in the last `hours`. */
+export async function generateDigest(
+  userId: string,
+  options?: { hours?: number },
+) {
   const hours = options?.hours ?? 24;
   const periodEnd = new Date();
   const periodStart = new Date(periodEnd.getTime() - hours * 3600_000);
 
-  const industry = options?.industrySlug
-    ? await db.query.industries.findFirst({
-        where: eq(industries.slug, options.industrySlug),
-      })
-    : await db.query.industries.findFirst({
-        orderBy: (table, { asc }) => [asc(table.createdAt)],
-      });
-
-  if (!industry) {
-    throw new Error("No industry found. Run pnpm db:seed first.");
+  const settings = await getAppSettings(userId);
+  if (!settings?.industry) {
+    throw new Error("No industry is set up yet. Try again later.");
   }
-
-  const settings = await db.query.appSettings.findFirst({
-    where: (table, { eq: equals }) => equals(table.industryId, industry.id),
-  });
-  const threshold = settings?.scoreThreshold ?? 0.65;
 
   const rows = await db
     .select({
@@ -33,29 +30,32 @@ export async function generateDigest(options?: {
       post: rawPosts,
       competitor: competitors,
     })
-    .from(signals)
+    .from(alerts)
+    .innerJoin(signals, eq(alerts.signalId, signals.id))
     .innerJoin(rawPosts, eq(signals.rawPostId, rawPosts.id))
-    .leftJoin(competitors, eq(rawPosts.competitorId, competitors.id))
-    .where(
+    .innerJoin(competitors, eq(rawPosts.competitorId, competitors.id))
+    .innerJoin(
+      userWatches,
       and(
-        gte(signals.createdAt, periodStart),
-        gte(signals.score, threshold),
-        inArray(signals.label, ["launch", "feature"]),
+        eq(userWatches.competitorId, competitors.id),
+        eq(userWatches.userId, userId),
+        eq(userWatches.active, true),
       ),
     )
+    .where(and(eq(alerts.userId, userId), gte(signals.createdAt, periodStart)))
     .orderBy(desc(signals.score), desc(signals.createdAt));
 
   const bodyMd = renderDigestMarkdown({
-    industryName: industry.name,
+    industryName: settings.industry.name,
     periodStart,
     periodEnd,
-    threshold,
+    threshold: settings.scoreThreshold,
     rows: rows.map((row) => ({
       label: row.signal.label,
       score: row.signal.score,
       summary: row.signal.summary,
       rationale: row.signal.rationale,
-      competitorName: row.competitor?.name ?? row.post.authorUsername,
+      competitorName: row.competitor.name,
       url: row.post.url,
       postedAt: row.post.postedAt,
     })),
@@ -64,14 +64,30 @@ export async function generateDigest(options?: {
   const [digest] = await db
     .insert(digests)
     .values({
-      industryId: industry.id,
+      userId,
+      industryId: settings.industryId,
       periodStart,
       periodEnd,
       bodyMd,
     })
     .returning();
+  console.info("[digest] generated", { userId, items: rows.length });
 
   return digest;
+}
+
+export async function listDigests(userId: string) {
+  return db
+    .select()
+    .from(digests)
+    .where(eq(digests.userId, userId))
+    .orderBy(desc(digests.createdAt));
+}
+
+export async function getDigest(userId: string, id: string) {
+  return db.query.digests.findFirst({
+    where: and(eq(digests.id, id), eq(digests.userId, userId)),
+  });
 }
 
 function renderDigestMarkdown(input: {
